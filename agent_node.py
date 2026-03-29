@@ -87,8 +87,10 @@ def agent_node(state: AgentState):
         contents=contents,
         config=types.GenerateContentConfig(
             tools=gemini_tools,                      # 直接传入 Python 函数即可
-            system_instruction=f"user_profile.job_familiarity={job_familiarity}. If unfamiliar, do not use quick mode.",
-            temperature=0.7,
+            system_instruction=(
+                "你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像。\n"
+            ),
+            temperature=1.0,
             max_output_tokens=8192,
             thinking_config=types.ThinkingConfig(
                 include_thoughts=True,                # 启用思考过程输出

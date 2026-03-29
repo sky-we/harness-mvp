@@ -22,9 +22,9 @@ def log_tool_call(func: Callable):
     return wrapper
 
 class JobDefinition(BaseModel):
-    level: str = ""
-    title: str = ""
-    tasks: str = ""
+    level: str = Field(default="")
+    title: str = Field(default="")
+    core_mission: str = Field(default="")
 
 class JobProfile(BaseModel):
     job_definition: JobDefinition = Field(default_factory=JobDefinition)
@@ -45,17 +45,28 @@ class CardItem(BaseModel):
     action: str | None = None   # multi_select / fill / open_form
 
 # ==================== 所有工具 ====================
+@tool
+@log_tool_call
+def get_company_job_levels() -> str:
+    """返回公司内部完整职级列表"""
+    return json.dumps([
+        {"level": "P1", "name": "初级工程师"},
+        {"level": "P2", "name": "中级工程师"},
+        {"level": "P3", "name": "高级工程师"},
+        {"level": "P4", "name": "资深工程师"},
+        {"level": "P5", "name": "专家"},
+    ], ensure_ascii=False)
 
 @tool
 @log_tool_call
-def render_company_job_levels() -> List[dict]:
-    """返回公司内部完整职级列表（单选卡片）"""
+def generate_job_levels() -> List[dict]:
+    """生成推荐岗位职级卡片"""
     options = [
         {"label": "P1 - 初级工程师", "value": "P1"},
         {"label": "P2 - 中级工程师", "value": "P2"},
         {"label": "P3 - 高级工程师", "value": "P3"},
         {"label": "P4 - 资深工程师", "value": "P4"},
-        {"label": "P5 - 专家", "value": "P5"},
+        {"label": "P5 - 专家", "value": "P5",}
     ]
     return [CardItem(
         id="job_level_select",
@@ -74,14 +85,27 @@ def get_current_profile() -> str:
 
 @tool
 @log_tool_call
-def update_job_definition(level: str, title: str, tasks: str) -> str:
+def update_job_basics(title: str, core_mission: str) -> str:
+    """Update job_definition basics. Collect title and core_mission first, then decide level later."""
+    PROFILE.job_definition.title = title
+    PROFILE.job_definition.core_mission = core_mission
+    return "✅ 岗位名称与核心任务已更新"
+
+@tool
+@log_tool_call
+def update_job_level(level: Literal["P1", "P2", "P3", "P4", "P5"]) -> str:
+    """Set job_definition.level after user confirms the recommended level."""
+    PROFILE.job_definition.level = level
+    return "✅ 职级已更新"
+
+def update_job_definition(level: str, title: str, core_mission: str) -> str:
     """更新岗位定义"""
-    PROFILE.job_definition = JobDefinition(level=level, title=title, tasks=tasks)
+    PROFILE.job_definition = JobDefinition(level=level, title=title, core_mission=core_mission)
     return "✅ 岗位定义已更新"
 
 @tool
 @log_tool_call
-def add_to_section(
+def update_JobProfile_section(
     section: Literal["hard_skills", "experience_quality", "nice_to_have", "veto_items"],
     items: List[str],
 ) -> str:
@@ -98,8 +122,8 @@ def add_to_section(
 
 @tool
 @log_tool_call
-def get_recommendations_for_section(section: Literal["hard_skills", "experience_quality", "nice_to_have"]) -> List[dict]:
-    """基于当前岗位生成推荐项卡片"""
+def generate_recommend_for_section(section: Literal["hard_skills", "experience_quality", "nice_to_have"]) -> List[dict]:
+    """基于岗位定义job_definition生成对应section的推荐项(硬实力/经验质量/加分项)"""
     mock = {
         "hard_skills": ["熟练使用 React/Vue", "3年以上前端开发经验", "熟悉 TypeScript"],
         "experience_quality": ["主导过大型项目重构", "带过 3 人以上团队", "参与过开源项目"],
@@ -115,35 +139,6 @@ def get_recommendations_for_section(section: Literal["hard_skills", "experience_
         action="multi_select"
     ).model_dump() for i in range(len(items))]
 
-@tool
-@log_tool_call
-def render_multi_select_card(
-    section: Literal["hard_skills", "experience_quality", "nice_to_have"],
-    title: str,
-    options: List[str],
-) -> List[dict]:
-    """渲染多选卡片（纯渲染：section + title + options）"""
-    return [CardItem(
-        id=f"{section}_multi_select",
-        type="multi_select",
-        section=section,
-        title=title,
-        items=[{"label": o, "value": o} for o in options],
-        action="multi_select"
-    ).model_dump()]
-
-@tool
-@log_tool_call
-def generate_quick_form() -> List[dict]:
-    """生成快速填写表单卡片"""
-    return [CardItem(
-        id="quick_form",
-        type="quick_form",
-        section="fast_mode",
-        title="🚀 快速模式：一次性填写 hard_skills / experience_quality / nice_to_have",
-        items=None,
-        action="fill_sections"
-    ).model_dump()]
 
 @tool
 @log_tool_call
@@ -179,16 +174,6 @@ def generate_veto_form_button() -> List[dict]:
         action="open_veto_form"
     ).model_dump()]
 
-@tool
-@log_tool_call
-def assess_completeness() -> dict:
-    """自检当前画像完整度"""
-    return {
-        "job_definition_complete": bool(PROFILE.job_definition.level and PROFILE.job_definition.title),
-        "core_sections_complete": len(PROFILE.hard_skills) >= 2,
-        "veto_items_complete": len(PROFILE.veto_items) > 0,
-        "suggestion": "岗位定义已完善，继续收集硬实力" if not bool(PROFILE.job_definition.level) else "可以进入 review"
-    }
 
 @tool
 @log_tool_call
@@ -200,14 +185,13 @@ def finish_profile() -> str:
 
 # 导出所有工具
 all_tools = [
-    render_company_job_levels,
+    generate_job_levels,
     get_current_profile,
-    update_job_definition,
-    add_to_section,
-    get_recommendations_for_section,
-    render_multi_select_card,
+    update_job_basics,
+    update_job_level,
+    update_JobProfile_section,
+    generate_recommend_for_section,
     decide_collection_mode,
     generate_veto_form_button,
-    assess_completeness,
     finish_profile,
 ]

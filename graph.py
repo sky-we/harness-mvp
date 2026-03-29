@@ -51,13 +51,10 @@ if __name__ == "__main__":
     logger.info("🤖 Agent 已启动（多轮对话模式）")
     logger.info("输入 'exit' 退出，输入任何内容继续对话\n")
 
-    # 初始 system prompt（核心规则写在这里）
-    system_prompt = """
-    你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像 profile。
-    """
+    mock_first_msg = """你好"""
 
     state = {
-        "messages": [HumanMessage(content=system_prompt)],
+        "messages": [HumanMessage(content=mock_first_msg)],
         "user_profile": {"job_familiarity": "unfamiliar"},
     }
 

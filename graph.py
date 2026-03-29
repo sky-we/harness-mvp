@@ -49,12 +49,9 @@ if __name__ == "__main__":
     print("输入 'exit' 退出，输入任何内容继续对话\n")
 
     # 初始 system prompt（核心规则写在这里）
-    system_prompt = """你是一个招聘画像构建专家。
-严格遵守：
-1. 必须先把岗位定义（step1）聊透（职级、名称、任务），否则不能进入后面步骤。
-2. step234 可以快速模式或串行，由你自己判断。
-3. 每次回复前可调用 generate 工具生成推荐卡片。
-4. 只有全部信息足够才调用 finish_profile 结束。"""
+    system_prompt = """
+    你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像profile
+    """
 
     state = {"messages": [HumanMessage(content=system_prompt)]}  # 第一条是 system
 

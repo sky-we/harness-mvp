@@ -72,7 +72,7 @@ def add_to_section(
     section: Literal["hard_skills", "experience_quality", "nice_to_have", "veto_items"],
     items: List[str],
 ) -> str:
-    """向指定 section 添加 items"""
+    """向JobProfile的指定 section 添加 items"""
     if section == "hard_skills":
         PROFILE.hard_skills.extend(items)
     elif section == "experience_quality":
@@ -104,15 +104,15 @@ def get_recommendations_for_section(section: Literal["hard_skills", "experience_
 
 @tool
 @log_tool_call
-def generate_quick_234_form() -> List[dict]:
+def generate_quick_form() -> List[dict]:
     """生成快速填写表单卡片"""
     return [CardItem(
-        id="quick_234",
+        id="quick_form",
         type="quick_form",
-        section="step234",
+        section="fast_mode",
         title="🚀 快速模式：一次性填写三项",
         items=None,
-        action="fill_234"
+        action="fill_sections"
     ).model_dump()]
 
 @tool
@@ -132,16 +132,16 @@ def generate_veto_form_button() -> List[dict]:
 def assess_completeness() -> dict:
     """自检当前画像完整度"""
     return {
-        "step1_complete": bool(PROFILE.job_definition.level and PROFILE.job_definition.title),
-        "step234_complete": len(PROFILE.hard_skills) >= 2,
-        "step5_complete": len(PROFILE.veto_items) > 0,
+        "job_definition_complete": bool(PROFILE.job_definition.level and PROFILE.job_definition.title),
+        "core_sections_complete": len(PROFILE.hard_skills) >= 2,
+        "veto_items_complete": len(PROFILE.veto_items) > 0,
         "suggestion": "岗位定义已完善，继续收集硬实力" if not bool(PROFILE.job_definition.level) else "可以进入 review"
     }
 
 @tool
 @log_tool_call
 def finish_profile() -> str:
-    """完成整个画像（只有所有信息足够时调用）"""
+    """完成整个画像"""
     print("\n🎉 === 最终岗位画像 ===")
     print(PROFILE.model_dump_json(indent=2, ensure_ascii=False))
     return "✅ 岗位画像已完整生成！"
@@ -153,7 +153,7 @@ all_tools = [
     update_job_definition,
     add_to_section,
     get_recommendations_for_section,
-    generate_quick_234_form,
+    generate_quick_form,
     generate_veto_form_button,
     assess_completeness,
     finish_profile,

@@ -56,7 +56,10 @@ if __name__ == "__main__":
     你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像 profile。
     """
 
-    state = {"messages": [HumanMessage(content=system_prompt)]}  # 第一条是 system
+    state = {
+        "messages": [HumanMessage(content=system_prompt)],
+        "user_profile": {"job_familiarity": "unfamiliar"},
+    }
 
     while True:
         # 运行直到 interrupt
@@ -85,6 +88,14 @@ if __name__ == "__main__":
         user_input = input("\n👤 用户: ").strip()
         if user_input.lower() in ["exit", "quit"]:
             break
+
+        if user_input.lower() in ["/familiar", "/unfamiliar"]:
+            state["user_profile"]["job_familiarity"] = "familiar" if user_input.lower() == "/familiar" else "unfamiliar"
+        else:
+            if "不熟悉" in user_input:
+                state["user_profile"]["job_familiarity"] = "unfamiliar"
+            elif "熟悉" in user_input:
+                state["user_profile"]["job_familiarity"] = "familiar"
 
         # resume 中断
         state = graph.invoke(Command(resume=user_input), config)

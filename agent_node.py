@@ -17,6 +17,7 @@ logger = get_logger(__name__)
 class AgentState(TypedDict):
     messages: Annotated[list, add_messages]
     pending_cards: list[dict] | None
+    user_profile: dict | None
 
 
 # ==================== LangChain → Gemini Contents 转换器 ====================
@@ -63,9 +64,14 @@ def agent_node(state: AgentState):
     # ==================== 模型初始化（谷歌最新 SDK）===================
     client = genai.Client(api_key=os.environ["GOOGLE_API_KEY"])
 
+    user_profile = state.get("user_profile") or {}
+    job_familiarity = user_profile.get("job_familiarity") or "unfamiliar"
+
     # 把 LangChain Tool 转换为 Gemini 可直接使用的原生函数
     gemini_tools = []
     for t in all_tools:
+        if job_familiarity != "familiar" and getattr(t, "name", None) in {"generate_quick_form"}:
+            continue
         if hasattr(t, "func"):          # LangChain @tool 包装后的对象
             gemini_tools.append(t.func)
         else:
@@ -81,6 +87,7 @@ def agent_node(state: AgentState):
         contents=contents,
         config=types.GenerateContentConfig(
             tools=gemini_tools,                      # 直接传入 Python 函数即可
+            system_instruction=f"user_profile.job_familiarity={job_familiarity}. If unfamiliar, do not use quick mode.",
             temperature=0.7,
             max_output_tokens=8192,
             thinking_config=types.ThinkingConfig(

@@ -6,15 +6,13 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from langgraph.graph.message import add_messages
 from langgraph.types import interrupt
 
-# ==================== 谷歌最新 GenAI SDK 配置 ====================
-# if "GOOGLE_API_KEY" not in os.environ:
-#     print("🔑 检测到未设置 GOOGLE_API_KEY")
-#     os.environ["GOOGLE_API_KEY"] = input("请输入你的 Gemini API Key: ").strip()
-
 from google import genai
 from google.genai import types
 
 from tools import all_tools   # 你的所有工具（LangChain @tool）
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 class AgentState(TypedDict):
     messages: Annotated[list, add_messages]
@@ -77,7 +75,7 @@ def agent_node(state: AgentState):
     contents = _convert_to_gemini_contents(state["messages"])
 
     # 调用最新 Gemini 模型（2026 年推荐）
-    print(f"\n--- [Model Call] model='gemini-3-flash-preview' ---")
+    logger.info("\n--- [Model Call] model='gemini-3-flash-preview' ---")
     response = client.models.generate_content(
         model="gemini-3-flash-preview",                    # 最新支持思考功能的模型
         contents=contents,
@@ -94,36 +92,52 @@ def agent_node(state: AgentState):
     # ==================== 解析 Gemini 返回（处理多部分：文本 + 工具调用）====================
     candidate = response.candidates[0]
     
-    # 1. 打印思考日志 (Gemini Thinking)
-    if hasattr(candidate, 'thoughts') and candidate.thoughts:
-        print("\n--- [Model Thought] ---")
-        for thought in candidate.thoughts:
-            print(thought.text)
-        print("--- [End Thought] ---\n")
+    thought_summaries = []
+    for part in candidate.content.parts:
+        if getattr(part, "thought", False) and getattr(part, "text", None):
+            thought_summaries.append(part.text)
+
+    if thought_summaries:
+        logger.debug("\n--- [Thought Summary] ---")
+        for t in thought_summaries:
+            logger.debug(t)
+        logger.debug("--- [End Thought Summary] ---\n")
 
     # 2. 提取文本和工具调用
     combined_text = ""
     tool_calls = []
-    
+
     for part in candidate.content.parts:
+        if getattr(part, "thought", False):
+            continue
         if hasattr(part, "text") and part.text:
             combined_text += part.text
-        elif hasattr(part, "function_call") and part.function_call:
-            fc = part.function_call
-            # 生成一个唯一的 tool_call_id
-            tc_id = f"gemini_{fc.name}_{os.urandom(4).hex()}"
-            tool_calls.append({
-                "name": fc.name,
-                "args": dict(fc.args) if hasattr(fc.args, "items") else fc.args,
-                "id": tc_id
-            })
 
-    # 打印日志
-    if combined_text:
-        print(f"--- [Model Output] Text: {combined_text[:200]}... ---")
+    response_function_calls = getattr(response, "function_calls", None)
+    if response_function_calls:
+        for fn in response_function_calls:
+            fn_id = getattr(fn, "id", None) or f"gemini_{fn.name}_{os.urandom(4).hex()}"
+            fn_args = dict(fn.args) if hasattr(fn.args, "items") else fn.args
+            tool_calls.append({"name": fn.name, "args": fn_args, "id": fn_id})
+    else:
+        for part in candidate.content.parts:
+            if hasattr(part, "function_call") and part.function_call:
+                fc = part.function_call
+                tc_id = f"gemini_{fc.name}_{os.urandom(4).hex()}"
+                tool_calls.append({
+                    "name": fc.name,
+                    "args": dict(fc.args) if hasattr(fc.args, "items") else fc.args,
+                    "id": tc_id
+                })
+
     if tool_calls:
         for tc in tool_calls:
-            print(f"--- [Model Output] Tool Call: {tc['name']} with {tc['args']} ---")
+            tc_args = tc.get("args", {}) or {}
+            if hasattr(tc_args, "items"):
+                args_str = ", ".join(f"{k}={v}" for k, v in tc_args.items())
+            else:
+                args_str = str(tc_args)
+            logger.info("[model] function_call %s(%s) id=%s", tc["name"], args_str, tc.get("id"))
 
     # 构造 AIMessage
     ai_message = AIMessage(content=combined_text, tool_calls=tool_calls)
@@ -160,7 +174,7 @@ def agent_node(state: AgentState):
             break
 
     if current_cards:
-        print(f"--- [Model Output] Cards: {json.dumps(current_cards, indent=2, ensure_ascii=False)} ---")
+        logger.debug("[model] cards: %s", json.dumps(current_cards, indent=2, ensure_ascii=False))
 
     interrupt_payload = {
         "text_response": ai_message.content,

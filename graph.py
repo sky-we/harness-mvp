@@ -7,6 +7,9 @@ from langgraph.types import Command
 from dotenv import load_dotenv
 from agent_node import agent_node, AgentState
 from tool_node import tool_node
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 load_dotenv()  # 加载 .env 文件的环境变量
 
@@ -45,12 +48,12 @@ if __name__ == "__main__":
     thread_id = "test_session_001"
     config = {"configurable": {"thread_id": thread_id}}
 
-    print("🤖 Agent 已启动（多轮对话模式）")
-    print("输入 'exit' 退出，输入任何内容继续对话\n")
+    logger.info("🤖 Agent 已启动（多轮对话模式）")
+    logger.info("输入 'exit' 退出，输入任何内容继续对话\n")
 
     # 初始 system prompt（核心规则写在这里）
     system_prompt = """
-    你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像profile
+    你是一个招聘画像构建专家，目标是输出一份高质量的岗位画像 profile。
     """
 
     state = {"messages": [HumanMessage(content=system_prompt)]}  # 第一条是 system
@@ -68,15 +71,15 @@ if __name__ == "__main__":
                     # 因为如果有工具调用，agent_node 内部已经打印了中间文本
                     if isinstance(last_msg, AIMessage) and last_msg.content and not last_msg.tool_calls:
                         # 注意：如果触发了 interrupt，下面会处理打印，这里可以跳过或做区分
-                        pass
+                        logger.debug("\n[agent update]: %s", (last_msg.content[:200] + "…") if len(last_msg.content) > 200 else last_msg.content)
 
             if "__interrupt__" in event:
                 interrupt_obj = event["__interrupt__"][0]
                 payload = interrupt_obj.value if hasattr(interrupt_obj, 'value') else interrupt_obj
                 
-                print("\n🤖 Agent:", payload["text_response"])
+                logger.info("\n🤖 Agent: %s", payload["text_response"])
                 if payload.get("cards"):
-                    print("📇 Cards:", json.dumps(payload["cards"], indent=2, ensure_ascii=False))
+                    logger.info("📇 Cards: %s", json.dumps(payload["cards"], indent=2, ensure_ascii=False))
                 break
 
         user_input = input("\n👤 用户: ").strip()

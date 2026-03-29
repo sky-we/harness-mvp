@@ -3,16 +3,21 @@ from pydantic import BaseModel, Field
 from typing import Literal, List, Callable
 import json
 import functools
+from logger_config import get_logger
+
+logger = get_logger(__name__)
 
 def log_tool_call(func: Callable):
     @functools.wraps(func)
     def wrapper(*args, **kwargs):
-        print(f"\n--- [Tool Call] {func.__name__} ---")
-        if args: print(f"Args: {args}")
-        if kwargs: print(f"Kwargs: {kwargs}")
+        logger.info("\n--- [Tool Call] %s ---", func.__name__)
+        if args:
+            logger.info("Args: %s", args)
+        if kwargs:
+            logger.info("Kwargs: %s", kwargs)
         result = func(*args, **kwargs)
-        print(f"Result: {str(result)[:500]}...")
-        print(f"--- [End Tool] ---\n")
+        logger.info("Result: %s...", str(result)[:500])
+        logger.info("--- [End Tool] ---\n")
         return result
     return wrapper
 
@@ -36,22 +41,30 @@ class CardItem(BaseModel):
     type: str          # recommendation / quick_form / button / veto_form
     section: str
     title: str
-    items: List[str] | None = None
+    items: List[dict] | List[str] | None = None
     action: str | None = None   # multi_select / fill / open_form
 
 # ==================== 所有工具 ====================
 
 @tool
 @log_tool_call
-def get_company_job_levels() -> str:
-    """返回公司内部完整职级列表"""
-    return json.dumps([
-        {"level": "P1", "name": "初级工程师"},
-        {"level": "P2", "name": "中级工程师"},
-        {"level": "P3", "name": "高级工程师"},
-        {"level": "P4", "name": "资深工程师"},
-        {"level": "P5", "name": "专家"},
-    ], ensure_ascii=False)
+def render_company_job_levels() -> List[dict]:
+    """返回公司内部完整职级列表（单选卡片）"""
+    options = [
+        {"label": "P1 - 初级工程师", "value": "P1"},
+        {"label": "P2 - 中级工程师", "value": "P2"},
+        {"label": "P3 - 高级工程师", "value": "P3"},
+        {"label": "P4 - 资深工程师", "value": "P4"},
+        {"label": "P5 - 专家", "value": "P5"},
+    ]
+    return [CardItem(
+        id="job_level_select",
+        type="single_select",
+        section="job_definition",
+        title="选择目标职级（单选）",
+        items=options,
+        action="select_job_level"
+    ).model_dump()]
 
 @tool
 @log_tool_call
@@ -104,15 +117,54 @@ def get_recommendations_for_section(section: Literal["hard_skills", "experience_
 
 @tool
 @log_tool_call
+def render_multi_select_card(
+    section: Literal["hard_skills", "experience_quality", "nice_to_have"],
+    title: str,
+    options: List[str],
+) -> List[dict]:
+    """渲染多选卡片（纯渲染：section + title + options）"""
+    return [CardItem(
+        id=f"{section}_multi_select",
+        type="multi_select",
+        section=section,
+        title=title,
+        items=[{"label": o, "value": o} for o in options],
+        action="multi_select"
+    ).model_dump()]
+
+@tool
+@log_tool_call
 def generate_quick_form() -> List[dict]:
     """生成快速填写表单卡片"""
     return [CardItem(
         id="quick_form",
         type="quick_form",
         section="fast_mode",
-        title="🚀 快速模式：一次性填写三项",
+        title="🚀 快速模式：一次性填写 hard_skills / experience_quality / nice_to_have",
         items=None,
         action="fill_sections"
+    ).model_dump()]
+
+@tool
+@log_tool_call
+def decide_collection_mode(familiarity: Literal["familiar", "unfamiliar"]) -> List[dict]:
+    """根据用户画像中的熟悉程度决定收集模式，并返回对应卡片"""
+    if familiarity == "familiar":
+        return [CardItem(
+            id="quick_form",
+            type="quick_form",
+            section="fast_mode",
+            title="🚀 快速模式：一次性填写 hard_skills / experience_quality / nice_to_have",
+            items=None,
+            action="fill_sections"
+        ).model_dump()]
+    return [CardItem(
+        id="guided_mode",
+        type="info",
+        section="guided_mode",
+        title="将采用引导式提问逐步收集信息",
+        items=None,
+        action=None
     ).model_dump()]
 
 @tool
@@ -142,18 +194,19 @@ def assess_completeness() -> dict:
 @log_tool_call
 def finish_profile() -> str:
     """完成整个画像"""
-    print("\n🎉 === 最终岗位画像 ===")
-    print(PROFILE.model_dump_json(indent=2, ensure_ascii=False))
+    logger.info("\n🎉 === 最终岗位画像 ===")
+    logger.info("%s", PROFILE.model_dump_json(indent=2, ensure_ascii=False))
     return "✅ 岗位画像已完整生成！"
 
 # 导出所有工具
 all_tools = [
-    get_company_job_levels,
+    render_company_job_levels,
     get_current_profile,
     update_job_definition,
     add_to_section,
     get_recommendations_for_section,
-    generate_quick_form,
+    render_multi_select_card,
+    decide_collection_mode,
     generate_veto_form_button,
     assess_completeness,
     finish_profile,

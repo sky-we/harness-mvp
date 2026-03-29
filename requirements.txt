@@ -1,0 +1,15 @@
+# LangGraph 核心（必须）
+langgraph>=0.3.0
+langchain-core>=0.3.0
+
+# Google Gemini API（必须）
+google-genai>=0.1.0
+
+# 数据模型（必须）
+pydantic>=2.0
+
+# 环境变量管理（强烈推荐，放 API Key）
+python-dotenv>=1.0.0
+
+# 基础工具包
+requests>=2.31.0
